@@ -15,7 +15,7 @@ class Card:
 
 class Cards:
     def __init__(self, decks=1):
-        self.cards = [Card(x, y) for x in ['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K'] for y in
+        self.cards = [Card(x, y) for x in ['A', 2, 2, 2, 2, 2, 2, 2, 2, 2, 'J', 'Q', 'K'] for y in
                       ['S', 'C', 'H', 'D'] * decks]
         self.card_count = 52 * decks
         self.shuffle_deck()
@@ -46,14 +46,7 @@ class Hand:
 
     def hit(self, card: Card):
         self.cards.append(card)
-        if type(card.rank) is int:
-            self.sum += card.rank
-        elif card.rank != 'A':
-            self.sum += 10
-        else:
-            self.sum += 11
-            if self.sum > 21:
-                self.turn_ace()
+        self.add_sum(card)
         if self.sum > 21:
             if self.can_turn_ace():
                 self.turn_ace()
@@ -79,6 +72,20 @@ class Hand:
 
     def stand(self):
         self.take_turn = False
+
+    def add_card(self, card: Card):
+        self.cards.append(card)
+        self.sum += card.rank
+
+    def add_sum(self, card : Card):
+        if type(card.rank) is int:
+            self.sum += card.rank
+        elif card.rank != 'A':
+            self.sum += 10
+        else:
+            self.sum += 11
+            if self.sum > 21:
+                self.turn_ace()
 
     def visualize_hand(self):
         s = ''
@@ -120,7 +127,7 @@ class DealerHand(Hand):
         if self.hide_card is False:
             return super().visualize_hand()
         else:
-            return self.cards[0].visualize_card() + " \u2588 \u2588"
+            return self.cards[0].visualize_card()
 
 
 class Game:
@@ -144,29 +151,47 @@ class Game:
         for _ in range(2):
             for i in range(self.hand_count):
                 if self.hands[i].take_turn:
-
                     self.hands[i].hit(self.deck.draw_card())
             self.dealer.hit(self.deck.draw_card())
         self.print_board()
 
     def player_choices(self):
-        for i in range(self.hand_count):
-            while self.hands[i].take_turn:
-                move = input(f'what to do with hand {i + 1}')
+        i = 0
+        while i < self.hand_count:
+            hand = self.hands[i]
+            while hand.take_turn:
+                move = input(f'Dealer -> {self.dealer.visualize_hand()}, hand {i + 1} -> {hand.visualize_hand()}')
                 if move == 'h':
-                    self.hands[i].hit(self.deck.draw_card())
-                    print(self.hands[i].visualize_hand())
+                    hand.hit(self.deck.draw_card())
+                    print(hand.visualize_hand())
                 if move == 'd':
-                    if self.chips < self.hands[i].chips or self.hands[i].card_count > 2:
+                    if self.chips < hand.chips or hand.card_count > 2:
                         print('can not do that, choose another move')
                     else:
-                        self.chips -= self.hands[i].chips
-                        self.hands[i].chips *= 2
-                        self.hands[i].double(self.deck.draw_card())
-                        print(self.hands[i].visualize_hand())
+                        self.chips -= hand.chips
+                        hand.chips *= 2
+                        hand.double(self.deck.draw_card())
+                        print(hand.visualize_hand())
+
+                if move == 'p':
+                    if self.chips >= hand.chips and hand.card_count == 2 and hand.cards[0].rank == hand.cards[1].rank:
+                        new_hand = PlayerHand()
+                        new_hand.hit(hand.cards.pop())
+                        new_hand.chips = hand.chips
+                        self.chips -= hand.chips
+                        hand.card_count -= 1
+                        new_hand.card_count -= 1
+                        hand.sum = int(hand.sum / 2)
+                        self.hands.insert(i + 1, new_hand)
+                        hand.hit(self.deck.draw_card())
+                        new_hand.hit(self.deck.draw_card())
+                        self.hand_count += 1
+                        print(f'hand {i + 1}: {hand.visualize_hand()}')
+                        print(f'hand {i + 2}: {new_hand.visualize_hand()}')
 
                 if move == 's':
                     self.hands[i].stand()
+            i += 1
 
     def open_dealer(self):
         self.dealer.hide_card = False
@@ -208,7 +233,8 @@ class Game:
     def print_board(self):
         print(f"dealer has: {self.dealer.visualize_hand()}")
         for i in range(self.hand_count):
-            print(f"hand {i + 1}: {self.hands[i].visualize_hand()}")
+            if self.hands[i].chips != 0:
+                print(f"hand {i + 1}: {self.hands[i].visualize_hand()}")
 
     def play_round(self):
         self.place_bets()
@@ -217,7 +243,6 @@ class Game:
         self.open_dealer()
         self.get_result()
         print(self.chips)
-
 
 
 game = Game(3)
