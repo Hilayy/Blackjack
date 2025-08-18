@@ -94,6 +94,21 @@ class Hand:
 class PlayerHand(Hand):
     def __init__(self):
         super().__init__()
+        self.chips = 0
+        self.card_count = 0
+
+    def set_chips(self, bet):
+        self.chips = bet
+        if self.chips == 0:
+            self.take_turn = False
+
+    def hit(self, card):
+        super().hit(card)
+        self.card_count += 1
+
+    def double(self, card):
+        super().hit(card)
+        self.take_turn = False
 
 
 class DealerHand(Hand):
@@ -109,16 +124,28 @@ class DealerHand(Hand):
 
 
 class Game:
-    def __init__(self, hand_count=1):
+    def __init__(self, hand_count=1, chips=1000):
         self.deck = Cards(decks=1)
         self.hands = [PlayerHand() for _ in range(hand_count)]
         self.hand_count = hand_count
         self.dealer = DealerHand()
+        self.chips = chips
+
+    def place_bets(self):
+        print(f'You have {self.chips} chips, place bets')
+        for i in range(self.hand_count):
+            bet = -1
+            while bet < 0 or bet > self.chips or bet % 50 != 0:
+                bet = int(input(f'hand {i + 1}:'))
+            self.chips -= bet
+            self.hands[i].set_chips(bet)
 
     def initial_deal(self):
         for _ in range(2):
             for i in range(self.hand_count):
-                self.hands[i].hit(self.deck.draw_card())
+                if self.hands[i].take_turn:
+
+                    self.hands[i].hit(self.deck.draw_card())
             self.dealer.hit(self.deck.draw_card())
         self.print_board()
 
@@ -129,6 +156,15 @@ class Game:
                 if move == 'h':
                     self.hands[i].hit(self.deck.draw_card())
                     print(self.hands[i].visualize_hand())
+                if move == 'd':
+                    if self.chips < self.hands[i].chips or self.hands[i].card_count > 2:
+                        print('can not do that, choose another move')
+                    else:
+                        self.chips -= self.hands[i].chips
+                        self.hands[i].chips *= 2
+                        self.hands[i].double(self.deck.draw_card())
+                        print(self.hands[i].visualize_hand())
+
                 if move == 's':
                     self.hands[i].stand()
 
@@ -138,11 +174,13 @@ class Game:
             self.dealer.hit(self.deck.draw_card())
         print(f'dealer\'s hand: {self.dealer.visualize_hand()}')
 
-    def print_result(self):
+    def get_result(self):
         s = ''
         for i in range(self.hand_count):
             status = ''
-            if self.hands[i].did_bust:
+            if not self.hands[i].cards:
+                status = '-'
+            elif self.hands[i].did_bust:
                 status = 'LOSS'
             elif self.dealer.did_bust:
                 status = 'WIN'
@@ -153,7 +191,18 @@ class Game:
             elif self.hands[i].sum == self.dealer.sum:
                 status = 'PUSH'
 
-            s += f'hand {i + 1}: {status}\n'
+            if status == 'WIN':
+                self.hands[i].chips *= 2
+            if status == 'LOSS':
+                self.hands[i].chips = 0
+
+            self.chips += self.hands[i].chips
+            added = self.hands[i].chips
+            if added != 0:
+                added = f' (+{added} chips)'
+            else:
+                added = ''
+            s += f'hand {i + 1}: {status}' + added + '\n'
         print(s)
 
     def print_board(self):
@@ -162,10 +211,13 @@ class Game:
             print(f"hand {i + 1}: {self.hands[i].visualize_hand()}")
 
     def play_round(self):
+        self.place_bets()
         self.initial_deal()
         self.player_choices()
         self.open_dealer()
-        self.print_result()
+        self.get_result()
+        print(self.chips)
+
 
 
 game = Game(3)
